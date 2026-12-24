@@ -1,88 +1,131 @@
 # BoardHere
 
-A local working demo of a boarding-point guide: React -> Python FastAPI -> PostgreSQL in Docker. It compares a full PickMe ride, two buses, a PickMe hop plus a bus, and walking plus a bus. The demonstration starts at Orion City / Orugodawatta and supports Maharagama and an explicitly estimated Homagama/138 corridor.
+BoardHere is a local transport-planning prototype built for **Intellicon '26**, organized by **AIESEC in SLIIT**. It helps bus riders around Orion City and Orugodawatta compare where to board, whether to walk or take a short ride to the stop, and how much time or money each option could save.
 
-All transport coordinates, route alignments, fares, durations, waits, and crowd levels are **estimated and unverified**. Map lines are journey sketches, not street directions. Taxi fares are scenario estimates, not quotes or bookings. This is not validated guidance for a real journey.
-
-## Demo screenshots
-
-Captured from the local working demo during browser checks. Transport values are estimated and unverified; map lines are journey sketches, not street directions. Map imagery is attributed to OpenStreetMap contributors in each capture.
-
-### Desktop results
-
-Estimated journey costs, durations, waits, walking distances, savings, and time-budget explanations alongside the map.
+The demo compares a full PickMe ride, two buses, a PickMe hop plus a bus, and walking plus a bus. The seeded destinations are Maharagama and Homagama, including an illustrative route 138 corridor.
 
 ![Desktop journey results with estimated costs and times alongside the journey map](docs/screenshots/desktop-results.png)
 
+## What the prototype does
+
+- Accepts an origin from a named place, manual coordinates, a map click, or browser geolocation with permission.
+- Ranks options by cheapest, fastest, or most comfortable, taking the rider's available minutes into account.
+- Shows estimated fares, journey and wait times, walking distance, crowd levels, arrival times, savings versus a full ride, and a score breakdown for each option.
+- Draws the selected journey on a Leaflet map and accepts one-tap crowd reports for bus legs.
+
+## Architecture
+
+The frontend uses React, TypeScript, Vite, and React Leaflet. FastAPI runs on Python 3.12 with Uvicorn and accesses PostgreSQL 17 through Psycopg. Docker Compose runs the API and database. Vite serves the frontend on the host.
+
+```mermaid
+flowchart TD
+    GPS["Browser geolocation"] -->|Origin coordinates| Web["React and TypeScript frontend"]
+    Web <-->|Map selection and journey sketches| Map["Leaflet"]
+    OSM["OpenStreetMap tile service"] -->|Basemap tiles| Map
+    Web <-->|Stops, recommendations and crowd reports| API
+
+    subgraph Compose["Docker Compose"]
+        subgraph App["api service"]
+            API["FastAPI REST API"] --> Engine["Recommendation engine"]
+            API --> Reports["Crowd report validation and lookup"]
+            Engine --> Estimates["Journey estimation"]
+            Estimates --> Boarding["Eligible boarding-point selection"]
+            Estimates --> Time["Asia/Colombo time model"]
+            Estimates --> Fresh["Fresh crowd report selection"]
+            Estimates -->|Estimated options| Rank["Weighted scoring and budget-aware ranking"]
+        end
+        subgraph Storage["db service"]
+            DB[("PostgreSQL")]
+        end
+        API -->|Catalog lookups and health check| DB
+        Engine -->|Catalog and recent reports snapshot| DB
+        Reports <-->|Write and read bus-leg reports| DB
+    end
+```
+
+## How recommendations work
+
+**Boarding points.** Browser geolocation supplies origin coordinates. For walk-plus-bus options, the engine looks for the closest boardable stop before the requested alighting stop in the same route pattern. It estimates walking distance as haversine distance multiplied by 1.3 and walking time at 4.5 km/h. Walk access over 2.4 km is excluded.
+
+**Journey time.** The engine uses Sri Lanka time (`Asia/Colombo`) to select weekday morning peak, midday, evening peak, night, or weekend. Hand-set profiles supply travel-time multipliers, waits, and default crowd levels per leg. Total journey time includes walking, riding, and waiting.
+
+**Crowd reports.** The engine uses the latest bus-leg report from the 30 minutes leading up to the selected journey time. A report exactly 30 minutes old has expired. The UI timestamps reports with the selected journey time, and the API rejects future-dated submissions. A fresh report overrides the default crowd estimate and can change the ranking.
+
+**Ranking.** The engine normalizes cost, total time, worst bus-leg crowd, and walking distance across eligible options. It sums the weighted values using the selected preference. Options within the time budget come first, followed by lower scores and then option ID as the tie-breaker. With the same inputs, resolved time, and database snapshot, the result is deterministic. No trained machine-learning model is used.
+
+| Preference | Cost | Time | Crowd | Walking |
+| --- | ---: | ---: | ---: | ---: |
+| Cheapest | 60% | 15% | 10% | 15% |
+| Fastest | 15% | 60% | 10% | 15% |
+| Comfortable | 10% | 20% | 45% | 25% |
+
+See the [recommendation rules](docs/rules.md) and [database and API reference](docs/database.md).
+
 ## Run locally
 
-Requirements: Docker Desktop running and Node.js 22.6 or later. Python runs inside the backend container; no host Python installation is required.
+Use Node.js 22.6 or later and a running Docker Engine with Docker Compose v2, such as Docker Desktop. Python runs in the API container.
 
 ```sh
-npm install
+npm ci
 docker compose up -d --wait db
 npm run db:seed
 docker compose up -d --build api
 npm run dev
 ```
 
-Open **http://localhost:5173/**. The API is at **http://localhost:8000**, its interactive documentation at **http://localhost:8000/docs**, and its database health check at `/health`. PostgreSQL is available only on localhost, port `55432`.
+Open [BoardHere](http://localhost:5173/). FastAPI provides [interactive API docs](http://localhost:8000/docs) and a [database health check](http://localhost:8000/health). Optional port and API URL settings are in [.env.example](.env.example). Keep database credentials out of frontend variables.
 
-Choose a starting place, enter coordinates, tap the map, or use GPS with browser permission. Choose a drop-off stop, preference, and minutes available. The time override uses Sri Lanka time. Compare `08:00`, `14:00`, and `17:00` on a weekday to see the profiles change. Disable the override to use the time captured by the API for that request.
+The demo starts at 08:00 on Wednesday, 14 October 2026. Try 14:00 and 17:00 on the same day to compare time profiles, or turn off the time override to use the API's current time.
 
-The default fixed demo date is Wednesday, 14 October 2026. All displayed transport numbers are labeled estimated. Reports submitted through the demo are unverified and use the selected journey time; future-dated reports are rejected.
+To stop, press Ctrl+C in the Vite terminal and run `docker compose down`. The named database volume retains the seeded catalog and crowd reports.
 
-Optional root `.env` values are documented in `.env.example`. `VITE_API_BASE_URL` contains only the API URL; database credentials never belong in frontend variables. The default local passwords are development-only. If port `5173` is occupied, stop the conflicting process or deliberately update both the frontend port and the API's `CORS_ORIGINS`.
+## Verification
 
-## Tests
+Verified locally on Windows with Node.js 22.17.1, Docker Desktop, and Microsoft Edge.
 
-With the database started and seeded:
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Backend pytest | 62 | 0 | 0 |
+| PostgreSQL | 5 | 0 | 0 |
+| Frontend API client | 4 | 0 | 0 |
+| React rendering | 6 | 0 | 0 |
+| Playwright browser scenario | 1 | 0 | 0 |
+
+Playwright runs a single browser scenario covering nine preference and time combinations, time budgets, crowd reporting, retry and empty states, and desktop and narrow layouts. Pytest emitted one deprecation warning from Starlette's test client.
+
+The production frontend build and Docker Compose configuration validation passed. The API image built successfully, and `/health` confirmed the connection to the seeded PostgreSQL database.
+
+Run these commands from the repository root after starting and seeding PostgreSQL.
 
 ```sh
-npm run test:database
 docker compose run --rm -T --no-deps api python -m pytest -q
+npm run test:database
 npm test
 npm run test:web
 npm run build
+docker compose config --quiet
 ```
 
-The PostgreSQL tests roll back their fixtures. API report tests remove their own inserted reports. Render tests use the existing React/esbuild tooling. The backend tests include all bucket boundaries, every preference, changed morning/midday ranking, determinism, GPS access, walk/ride/deadline rules, API errors, and the exact report-expiry boundary.
+For the Playwright check, keep both the API and frontend running. On Windows, run `npm run setup:browser` and then `npm run test:e2e`. The setup puts Playwright tooling in `.qa/` and uses installed Microsoft Edge. On other platforms, install Playwright under `.qa/browser` and set `BROWSER_EXECUTABLE` to a Chromium executable. `FRONTEND_URL` can override the local Vite URL. The browser check needs access to OpenStreetMap tiles.
 
-For full browser checks on Windows with Microsoft Edge installed, keep the API and frontend running:
+## Limitations and data sources
 
-```sh
-npm run setup:browser
-npm run test:e2e
-```
+- BoardHere is a local working prototype intended for demonstration only. Its two seeded destinations are available from origins within an estimated 10 km of Orion City, subject to boarding eligibility. Use verified local information for real journeys.
+- Fares, durations, waits, crowd estimates, stop coordinates, and route alignments are estimated and unverified. PickMe fares are fixed demo values. The prototype has no live pricing, bookings, or timetables.
+- Map lines are journey sketches connecting points. Street directions, walking paths, and crossing conditions are outside the demo's scope.
+- Crowd reports are unverified passenger input. The device's location accuracy depends on browser permission and available positioning.
 
-The setup command downloads development tooling into ignored `.qa/` through the backend image. It uses installed Edge and does not install a browser. `BROWSER_EXECUTABLE` and `FRONTEND_URL` can override the defaults. On other platforms, install Playwright into `.qa/browser` and set an installed Chromium executable. Browser checks exercise nine preference/time combinations, walk/ride/tight budgets, reporting, empty/error/retry states, map overlays, desktop scrolling, and narrow web layouts. They remove their own reports and save screenshots under `.qa/screenshots/`.
+The [source-status sheet](docs/data-sources.md) records the provenance and verification status of the demo data.
 
-## Behavior and data
+## Repository structure
 
-- Buckets are calculated in Asia/Colombo; weekend takes precedence over night.
-- Each segment has hand-set, estimated traffic multipliers, waits, and crowd levels.
-- GPS walking uses haversine distance times `1.3` and estimated walking speed `4.5 km/h`.
-- The nearest boardable stop must precede the drop-off in the same route pattern.
-- Cost, time, crowd, and walking are normalized to `0-1` across eligible options, then weighted by preference. Lower scores rank first; ties use the option ID.
-- Options fitting the available minutes rank ahead of options that exceed them. If none fit, the app says so.
-- Savings are calculated from the full-ride option in the same data snapshot.
-- A report younger than 30 minutes overrides that bus leg's crowd estimate. Future reports and reports exactly 30 minutes old are excluded.
-- Reproducibility means identical origin, destination, preference, budget, time, and database snapshot. Responses return the resolved time and a data fingerprint. New reports are a new data input.
-
-See [database setup](docs/database.md), [source-status sheet](docs/data-sources.md), and [rule details and roadmap](docs/rules.md).
-
-## Stop locally
-
-Stop Vite with Ctrl+C. Stop the containers while keeping data:
-
-```sh
-docker compose down
-```
-
-Do not add `--volumes` if you want to retain the data. `db:seed` applies pending local migrations and upserts demo fixtures without deleting reports. Applied migrations are checksum-tracked; add a new migration instead of editing one that has been applied.
-
-## Git workflow
-
-`main` remains the previous demo release. Completed, tested work is integrated into `develop`. Each requested group has its own branch: `feat/seed-data`, `feat/engine`, `feat/api-rules`, `feat/web`, `feat/crowd-reports`, and `chore/finish`.
-
-Conventional commits use the configured `iamthisal` identity. Feature tests accompany their feature commits. The completed demo and group branches have been pushed to GitHub; no deployment has been performed.
+| Path | Contents |
+| --- | --- |
+| `src/` | React UI, API client, geolocation input, and Leaflet map |
+| `backend/app/` | FastAPI endpoints, recommendation rules, and database access |
+| `backend/tests/` | Pytest coverage for the API and recommendation engine |
+| `database/` | PostgreSQL migrations and estimated demo seeds |
+| `tests/` | API client, React rendering, PostgreSQL, and Playwright checks |
+| `scripts/` | Local seed and test tooling |
+| `docs/` | Data sources, rule details, database reference, and desktop screenshot |
+| `compose.yaml` | Local API and PostgreSQL services |
