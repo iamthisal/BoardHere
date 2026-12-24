@@ -9,6 +9,7 @@
 | PickMe hop LKR 400 plus bus LKR 80 | User-provided demo scenario | Estimated total LKR 480; not a quote |
 | Walk-plus-bus LKR 80 | User bus-fare example used for the demo | Estimated fare |
 | Homagama extension fare | Hand-set demo fixture | Estimated; not validated for route 138 |
+| Nugegoda, Kottawa, Colombo Fort, Battaramulla, and Kaduwela demo corridors | Synthetic route, stop, fare, and time-profile fixtures in `database/seeds/003_expanded_demo_routes.sql` | Estimated and unverified; for illustration only |
 | Stop and origin coordinates | Approximate developer-entered demo coordinates | Estimated; exact boarding side/location unverified |
 | Feeder bus and 138 pattern | Synthetic scenario alignment | Estimated; not a claim that 138 serves the seeded boarding points |
 | Baseline in-vehicle minutes | Hand-set demonstration values | Estimated; not measured or timetable-based |
@@ -22,6 +23,6 @@
 
 Taxi scenario costs remain fixed when the origin moves within demo coverage. Taxi travel time scales with estimated distance from the new origin; no external taxi pricing service is connected. Bus fares come from the `fares` table using the actual chosen boarding/drop-off positions.
 
-Seeds live in `database/seeds/001_demo_catalog.sql` and `002_time_profiles.sql`. Source notes are stored on records and returned for stops, options, legs, and profiles. The API conservatively marks all calculated outputs estimated, including those influenced by unverified reports.
+Seeds live in `database/seeds/`. Source notes are stored on records and returned for stops, options, legs, and profiles. The API conservatively marks all calculated outputs estimated, including those influenced by unverified reports.
 
 For a future real-world trial, validate bus numbers and direction, walking access and road crossings, precise boarding locations, fares, measured waits and durations, and local user feedback before changing source status.

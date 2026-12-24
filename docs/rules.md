@@ -1,6 +1,6 @@
 # Deterministic recommendation rules
 
-All scoring functions take the supplied `now` and a catalog snapshot. They never read the clock, draw random numbers, call a conversational service, or train on reports. With identical inputs and snapshot, the output is identical. The API alone supplies the current time when `now` is omitted.
+The engine uses the supplied journey time and catalog snapshot to estimate and rank options. Identical inputs produce identical results. The API supplies the current time when `now` is omitted.
 
 ## Buckets
 
@@ -36,7 +36,3 @@ For each option: use `walk` when its first leg is walking and the option fits, `
 ## Reports
 
 The latest report per bus leg with age `0 <= age < 30 minutes` overrides its bucket crowd estimate. Reports exactly 30 minutes old, older, or in the future relative to the supplied time do not override. Equal timestamps choose report ID ascending. API writes reject future timestamps relative to actual submission time. Reports do not alter fares, traffic multipliers, or waits.
-
-## Roadmap
-
-First validate the route catalog and replace illustrative profiles with measured, sourced values. Add actual street paths and carefully verified transfer coverage as separately tested work. A separately scoped, validated trained model could later replace the hand-set time-profile table; no such component is part of this demo. The current recommendation agent remains deterministic and estimated (rule-based).
