@@ -2,15 +2,18 @@
 
 BoardHere is a local transport-planning prototype built for **Intellicon '26**, organized by **AIESEC in SLIIT**. It helps bus riders around Orion City and Orugodawatta compare where to board, whether to walk or take a short ride to the stop, and how much time or money each option could save.
 
-The demo compares a full PickMe ride, two buses, a PickMe hop plus a bus, and walking plus a bus. The seeded destinations are Maharagama and Homagama, including an illustrative route 138 corridor.
+The demo compares a full PickMe ride, two buses, a PickMe hop plus a bus, and walking plus a bus. Its seven illustrative destinations are Maharagama, Homagama, Nugegoda, Kottawa, Colombo Fort, Battaramulla, and Kaduwela.
 
 ![Desktop journey results with estimated costs and times alongside the journey map](docs/screenshots/desktop-results.png)
 
+Desktop screenshot from an earlier version of the prototype.
+
 ## What the prototype does
 
-- Accepts an origin from a named place, manual coordinates, a map click, or browser geolocation with permission.
+- Offers searchable starting places and destinations. The starting point can also come from manual coordinates, a map click, or browser geolocation with permission.
 - Ranks options by cheapest, fastest, or most comfortable, taking the rider's available minutes into account.
 - Shows estimated fares, journey and wait times, walking distance, crowd levels, arrival times, savings versus a full ride, and a score breakdown for each option.
+- Filters and sorts the returned options and compares up to three journeys side by side. The API recommendation stays marked when the display order changes.
 - Draws the selected journey on a Leaflet map and accepts one-tap crowd reports for bus legs.
 
 ## Architecture
@@ -85,13 +88,13 @@ Verified locally on Windows with Node.js 22.17.1, Docker Desktop, and Microsoft 
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| Backend pytest | 62 | 0 | 0 |
+| Backend pytest | 175 | 0 | 0 |
 | PostgreSQL | 5 | 0 | 0 |
 | Frontend API client | 4 | 0 | 0 |
-| React rendering | 6 | 0 | 0 |
+| Frontend components and journey controls | 14 | 0 | 0 |
 | Playwright browser scenario | 1 | 0 | 0 |
 
-Playwright runs a single browser scenario covering nine preference and time combinations, time budgets, crowd reporting, retry and empty states, and desktop and narrow layouts. Pytest emitted one deprecation warning from Starlette's test client.
+Playwright runs a single browser scenario covering all seven destinations, nine preference and time combinations, time budgets, filters, sorting, comparison, crowd reporting, retry and empty states, and desktop, tablet, and mobile layouts. Pytest emitted one deprecation warning from Starlette's test client.
 
 The production frontend build and Docker Compose configuration validation passed. The API image built successfully, and `/health` confirmed the connection to the seeded PostgreSQL database.
 
@@ -110,7 +113,7 @@ For the Playwright check, keep both the API and frontend running. On Windows, ru
 
 ## Limitations and data sources
 
-- BoardHere is a local working prototype intended for demonstration only. Its two seeded destinations are available from origins within an estimated 10 km of Orion City, subject to boarding eligibility. Use verified local information for real journeys.
+- BoardHere is a local working prototype intended for demonstration only. It uses a seeded catalog and accepts origins within an estimated 10 km of Orion City, subject to boarding eligibility. Use verified local information for real journeys.
 - Fares, durations, waits, crowd estimates, stop coordinates, and route alignments are estimated and unverified. PickMe fares are fixed demo values. The prototype has no live pricing, bookings, or timetables.
 - Map lines are journey sketches connecting points. Street directions, walking paths, and crossing conditions are outside the demo's scope.
 - Crowd reports are unverified passenger input. The device's location accuracy depends on browser permission and available positioning.
